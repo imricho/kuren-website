@@ -204,7 +204,11 @@ const action = ['inline-flex min-h-11 items-center rounded-md px-3 text-sm font-
       <p v-else-if="detailState === 'error'" role="alert">{{ text('Ringkasan tidak dapat dimuat. Pilih ulang undangan untuk mencoba lagi.', 'Could not load the overview. Select the invitation again to retry.') }}</p>
       <template v-else-if="detailState === 'ready' && detail && replies && content">
         <div class="countdown-banner"><div class="countdown-icon" aria-hidden="true">✦</div><div><p class="countdown-label">{{ text('TANGGAL ACARA UTAMA', 'MAIN EVENT DATE') }}</p><p v-if="countdown !== null" class="countdown-title">{{ countdown > 0 ? text(`${countdown} hari lagi`, `${countdown} days to go`) : countdown === 0 ? text('Hari ini', 'Today') : text('Acara telah berlalu', 'Event completed') }}</p><p v-else class="countdown-title">{{ text('Tanggal belum ditentukan', 'Date not set') }}</p><p v-if="selected.date" class="countdown-date">{{ selected.date }} · {{ detail.timezone }}</p><p v-else class="countdown-date">{{ text('Tambahkan tanggal acara untuk melihat hitung mundur.', 'Add an event date to see the countdown.') }}</p></div></div>
-        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4"><div v-for="metric in [{ label: text('Respons', 'Responses'), value: replies.summary.responses }, { label: text('Akan hadir', 'Attending responses'), value: replies.summary.attending }, { label: text('Tidak hadir', 'Not attending'), value: replies.summary.notAttending }, { label: text('Jumlah orang hadir', 'Expected people'), value: replies.summary.attendingPeople }]" :key="metric.label" class="metric-card"><p class="text-sm text-ink-700">{{ metric.label }}</p><p class="mt-2 font-display text-3xl font-semibold">{{ metric.value }}</p></div></div>
+        <div class="attendance-cards">
+          <div class="attendance-card attendance-rsvp"><p class="attendance-eyebrow">{{ text('KONFIRMASI KEHADIRAN', 'RSVP RESPONSES') }}</p><div class="attendance-value">{{ replies.summary.responses }}</div><p>{{ text('Respons diterima', 'Responses received') }}</p><div class="attendance-footer">{{ replies.summary.attending }} {{ text('konfirmasi hadir', 'confirmed attending') }} · {{ replies.summary.attendingPeople }} {{ text('orang diperkirakan hadir', 'people expected') }}</div></div>
+          <div class="attendance-card attendance-checkin"><p class="attendance-eyebrow">{{ text('KEHADIRAN AKTUAL', 'ACTUAL ATTENDANCE') }}</p><div class="attendance-value">{{ replies.summary.checkedInPeople ?? 0 }}</div><p>{{ text('Orang sudah check-in', 'People checked in') }}</p><div class="attendance-footer"><RouterLink :to="{ name: 'invitation-responses', params: { id: selected.inv.id } }">{{ text('Kelola check-in', 'Manage check-in') }}</RouterLink></div></div>
+        </div>
+        <p class="text-sm text-ink-700">{{ text('Check-in dicatat secara manual pada setiap respons RSVP. Angka ini berbeda dari perkiraan jumlah tamu.', 'Check-ins are recorded manually against RSVP responses. This count is separate from the expected number of guests.') }}</p>
         <div class="hub-grid">
           <section class="overview-responses">
             <div class="flex flex-wrap items-center justify-between gap-3"><h2 class="font-display text-xl">{{ text('Status undangan', 'Invitation status') }}</h2><span :class="['rounded-full px-2 py-1 text-sm font-medium ring-1', STATUS[selected.state].tone]">{{ t(STATUS[selected.state].label) }}</span></div>
@@ -249,12 +253,30 @@ const action = ['inline-flex min-h-11 items-center rounded-md px-3 text-sm font-
 .metric-card { border: 1px solid var(--color-line, #e3d9e3); border-radius: .9rem; background: var(--color-surface, #fff); padding: 1.2rem; }
 .overview-responses { border: 1px solid var(--color-line, #e3d9e3); border-radius: .9rem; background: var(--color-surface, #fff); padding: 1.2rem; }
 .overview-responses > p { margin-top: 1rem; }
+.attendance-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.attendance-card { border-radius: 1rem; padding: 1.5rem; color: #1b2530; }
+.attendance-rsvp { background: #bce9e4; }
+.attendance-checkin { background: #d8b9ec; }
+.attendance-eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .1em; }
+.attendance-value { font-size: clamp(2.6rem, 5vw, 4rem); font-weight: 700; line-height: 1.2; margin-top: .75rem; }
+.attendance-footer { border-top: 1px solid rgba(30,30,40,.25); margin-top: 1.1rem; padding-top: .8rem; font-size: .875rem; }
+.attendance-footer a { font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 640px) { .attendance-cards { grid-template-columns: 1fr; } }
 .hub-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
 .hub-secondary { border: 1px solid var(--color-line, #dfd1e1); color: var(--tv-plum); background: transparent; }
 .hub-steps { margin-top: .8rem; padding-left: 1.2rem; list-style: disc; color: var(--tv-plum); }
 .hub-steps li { padding: .35rem 0; }
 .hub-steps a { text-decoration: underline; text-underline-offset: .18em; }
 .capacity-note { border-radius: .75rem; padding: .9rem 1rem; background: var(--color-surface, #fff); border: 1px solid var(--color-line, #e3d9e3); }
-@media (max-width: 640px) { .hub-grid { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .attendance-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.attendance-card { border-radius: 1rem; padding: 1.5rem; color: #1b2530; }
+.attendance-rsvp { background: #bce9e4; }
+.attendance-checkin { background: #d8b9ec; }
+.attendance-eyebrow { font-size: .75rem; font-weight: 700; letter-spacing: .1em; }
+.attendance-value { font-size: clamp(2.6rem, 5vw, 4rem); font-weight: 700; line-height: 1.2; margin-top: .75rem; }
+.attendance-footer { border-top: 1px solid rgba(30,30,40,.25); margin-top: 1.1rem; padding-top: .8rem; font-size: .875rem; }
+.attendance-footer a { font-weight: 600; text-decoration: underline; text-underline-offset: .2em; }
+@media (max-width: 640px) { .attendance-cards { grid-template-columns: 1fr; } }
+.hub-grid { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .invitation-card { transition: none; } }
 </style>

@@ -343,11 +343,19 @@ export function installFakeInvitationApi(options: FakeApiOptions = {}) {
           notAttending: inv.responses.length - attending.length,
           attendingPeople: attending.reduce((n, r) => n + r.partySize, 0),
           capacity: inv.content.rsvp.capacity ?? null,
+          checkedInPeople: inv.responses.reduce((n, r) => n + (r.checkedInPeople ?? 0), 0),
         },
       })
     }
     if (rest === 'rsvp-responses.csv' && method === 'GET')
       return new Response(['Name,Attendance', ...inv.responses.map((r) => `${r.name},${r.attendance}`)].join('\n'), { status: 200, headers: { 'Content-Type': 'text/csv' } })
+    const checkIn = rest.match(/^rsvp-responses\/([^/]+)\/check-in$/)
+    if (checkIn && method === 'PUT') {
+      const row = inv.responses.find(r => r.id === checkIn[1])
+      if (!row) return error({ status: 404, code: 'not_found' })
+      row.checkedInPeople = (body as { checkedInPeople: number }).checkedInPeople
+      return new Response(null, { status: 204 })
+    }
     const reply = rest.match(/^rsvp-responses\/([^/]+)$/)
     if (reply && method === 'DELETE') {
       const before = inv.responses.length

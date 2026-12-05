@@ -86,7 +86,12 @@ class RsvpOwnReply(ResponseModel):
     updated_at: datetime | None = None
 
 
+class CheckInUpdate(RequestModel):
+    checked_in_people: int = Field(ge=0, le=20, strict=True)
+
+
 class RsvpResponseOut(ResponseModel):
+    checked_in_people: int = 0
     id: uuid.UUID
     name: str
     attendance: Attendance
@@ -106,6 +111,7 @@ class RsvpResponseOut(ResponseModel):
 
 
 class RsvpSummary(ResponseModel):
+    checked_in_people: int = 0
     responses: int
     attending: int
     not_attending: int

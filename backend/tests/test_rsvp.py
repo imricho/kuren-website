@@ -317,7 +317,7 @@ def test_list_summary_pagination_and_delete(auth_client: TestClient) -> None:
     body = page.json()
     assert body["total"] == 4 and len(body["items"]) == 2
     assert body["summary"] == {
-        "responses": 4, "attending": 3, "notAttending": 1, "attendingPeople": 6, "capacity": 50, "possibleDuplicates": 0,
+        "responses": 4, "attending": 3, "notAttending": 1, "attendingPeople": 6, "capacity": 50, "possibleDuplicates": 0, "checkedInPeople": 0,
     }
     assert body["items"][0]["name"] == "Absent"  # newest first
     assert set(body["items"][1]) >= {"id", "name", "attendance", "partySize", "email", "sessionIds", "answers", "createdAt"}

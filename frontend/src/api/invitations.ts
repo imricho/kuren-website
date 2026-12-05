@@ -143,6 +143,7 @@ export type IfMatch = number | null
 export type RsvpAttendance = 'attending' | 'not_attending'
 
 export interface RsvpResponse {
+  checkedInPeople?: number
   id: string
   name: string
   attendance: RsvpAttendance
@@ -162,6 +163,7 @@ export interface RsvpResponse {
 }
 
 export interface RsvpSummary {
+  checkedInPeople?: number
   responses: number
   attending: number
   notAttending: number
@@ -225,6 +227,8 @@ export const invitationsApi = {
     return request<RsvpResponsePage>(`${inv(id)}/rsvp-responses${qs ? `?${qs}` : ''}`)
   },
   /** Same-origin download URL (session cookie authenticates; use as an `<a href download>`). */
+  setCheckIn: (id: string, responseId: string, checkedInPeople: number) =>
+    request<void>(`${inv(id)}/rsvp-responses/${encodeURIComponent(responseId)}/check-in`, { method: 'PUT', body: { checkedInPeople } }),
   rsvpResponsesCsvUrl: (id: string) => `${API_BASE}${inv(id)}/rsvp-responses.csv`,
   deleteRsvpResponse: (id: string, responseId: string) =>
     request<void>(`${inv(id)}/rsvp-responses/${encodeURIComponent(responseId)}`, { method: 'DELETE' }),

@@ -43,6 +43,7 @@ export function invitationRoutes(c: InvitationPages): { inLayout: RouteRecordRaw
   const studio = { layout: 'studio' } as const
   const inLayout: RouteRecordRaw[] = [
     { path: 'invitations', name: INVITATIONS_ROUTE_NAME, component: c.list, meta: { titleKey: 'invitations' } },
+    { path: 'invitations/:id/overview', name: 'invitation-overview', component: c.list, meta: { titleKey: 'invitations' } },
     { path: 'invitations/new', name: INVITATION_NEW_ROUTE_NAME, component: c.create, meta: { titleKey: 'createInvitation' } },
     { path: 'invitations/:id/responses', name: INVITATION_RESPONSES_ROUTE_NAME, component: c.responses, meta: { titleKey: 'responses' } },
     {

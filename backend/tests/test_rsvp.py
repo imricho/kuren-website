@@ -317,7 +317,7 @@ def test_list_summary_pagination_and_delete(auth_client: TestClient) -> None:
     body = page.json()
     assert body["total"] == 4 and len(body["items"]) == 2
     assert body["summary"] == {
-        "responses": 4, "attending": 3, "notAttending": 1, "attendingPeople": 6, "capacity": 50, "possibleDuplicates": 0,
+        "responses": 4, "attending": 3, "notAttending": 1, "attendingPeople": 6, "capacity": 50, "possibleDuplicates": 0, "checkedInPeople": 0,
     }
     assert body["items"][0]["name"] == "Absent"  # newest first
     assert set(body["items"][1]) >= {"id", "name", "attendance", "partySize", "email", "sessionIds", "answers", "createdAt"}
@@ -347,9 +347,9 @@ def test_csv_export_is_formula_safe(auth_client: TestClient) -> None:
     assert raw.startswith("﻿")
     rows = list(csv.reader(io.StringIO(raw.removeprefix("﻿"))))
     assert rows[0] == ["Submitted at", "Updated at", "Possible duplicate", "Name", "Attendance", "Party size",
-                       "Email", "Phone", "Sessions", "Guest label", "Message", "'=Company"]
-    # The rest of this test indexes the original columns: drop the two new ones.
-    rows = [row[:1] + row[3:] for row in rows]
+                       "Checked-in people", "Email", "Phone", "Sessions", "Guest label", "Message", "'=Company"]
+    # The rest of this test indexes the original columns: drop the newer fields.
+    rows = [row[:1] + row[3:6] + row[7:] for row in rows]
     newest, oldest = rows[1], rows[2]
     assert newest[1:4] == ['Dewi, "Sari"', "not_attending", "0"] and newest[8] == "Baris 1\nBaris 2"
     assert oldest[1] == "'=HYPERLINK(\"http://evil\",\"x\")"

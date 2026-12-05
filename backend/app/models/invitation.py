@@ -272,6 +272,7 @@ class InvitationRsvpResponse(Base):
     __table_args__ = (
         CheckConstraint(_in_list("attendance", RSVP_ATTENDANCE), name="attendance"),
         CheckConstraint("party_size >= 0 AND party_size <= 20", name="party_size"),
+        CheckConstraint("checked_in_people >= 0 AND checked_in_people <= 20", name="checked_in_people"),
         CheckConstraint("char_length(message) <= 1000", name="message_length"),
         Index(
             "ix_invitation_rsvp_responses_invitation_id_created_at", "invitation_id", text("created_at DESC")
@@ -293,6 +294,7 @@ class InvitationRsvpResponse(Base):
     name: Mapped[str] = mapped_column(String(120), nullable=False)
     attendance: Mapped[str] = mapped_column(String(16), nullable=False)
     party_size: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    checked_in_people: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"), default=0)
     email: Mapped[str | None] = mapped_column(String(254), nullable=True)
     phone: Mapped[str | None] = mapped_column(String(40), nullable=True)
     session_ids: Mapped[list[str]] = mapped_column(

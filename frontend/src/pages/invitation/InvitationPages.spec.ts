@@ -49,7 +49,7 @@ describe('Invitations list', () => {
     expect(wrapper.get('[data-invitation="b1"] [data-testid="card-name"]').text()).toBe('Birthday') // no title → variant label
     expect(wedding.get('[data-action="edit"]').attributes('href')).toBe('/invitations/w1/edit')
     expect(wedding.get('[data-action="preview"]').attributes('href')).toBe('/invitations/w1/preview?from=/invitations')
-    expect(wedding.get('[data-action="responses"]').attributes('href')).toBe('/invitations/w1/responses')
+    expect(wedding.get('[data-action="overview"]').attributes('href')).toBe('/invitations/w1/overview')
   })
 
   it('shows the public link with a copy button once published, and the unpublished-changes state', async () => {
@@ -142,6 +142,21 @@ describe('New invitation wizard', () => {
     expect(String(router.currentRoute.value.name)).toMatch(/^editor/)
   })
 
+  it('clears template filters when changing variants and keeps stale filters visible', async () => {
+    installFakeInvitationApi({ hasWedding: false })
+    const { wrapper, router } = await mountApp('/invitations/new?step=variant&category=celebration&variant=birthday&style=traditional&tq=royal')
+    await wrapper.get('[data-variant="graduation"]').setValue(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.style).toBeUndefined()
+    expect(router.currentRoute.value.query.tq).toBeUndefined()
+    await router.push('/invitations/new?step=template&category=corporate&variant=seminar&style=traditional')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="template-tools"]').exists()).toBe(true)
+    await wrapper.get('[data-style="all"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-template]').length).toBeGreaterThan(0)
+  })
+
   it('resumes from the URL after a reload, and never skips ahead past a missing choice', async () => {
     installFakeInvitationApi({ hasWedding: false })
     const { wrapper } = await mountApp('/invitations/new?step=name&category=celebration&variant=birthday&template=temuvibe-festive')
@@ -195,7 +210,7 @@ describe('Responses page', () => {
     expect([summary('responses'), summary('attending'), summary('notAttending'), summary('attendingPeople'), summary('capacityLeft')]).toEqual(['3', '2', '1', '4', '96'])
     const table = wrapper.get('[data-testid="responses-table"]')
     expect(table.find('caption').text()).toBe('Replies 1–3 of 3')
-    expect(table.findAll('th[scope="col"]').length).toBe(9)
+    expect(table.findAll('th[scope="col"]').length).toBe(10)
     const first = table.get('[data-response="r1"]')
     expect(first.get('th[scope="row"]').text()).toBe('Guest 1')
     expect(first.text()).toContain('g1@example.com')
@@ -204,6 +219,16 @@ describe('Responses page', () => {
     expect(first.text()).toContain('Removed question (veg): Yes') // an answer to a question no longer on the form
     expect(wrapper.get('[data-action="export-csv"]').attributes()).toMatchObject({ href: '/api/v1/invitations/x1/rsvp-responses.csv', download: '' })
     expect(wrapper.find('[data-testid="responses-cards"]').exists()).toBe(true)
+  })
+
+  it('records and corrects the number of people checked in', async () => {
+    setup(3)
+    const { wrapper } = await mountApp('/invitations/x1/responses')
+    const row = () => wrapper.get('[data-testid="responses-table"] [data-response="r1"]')
+    await row().get('button[aria-label="Add check-in for Guest 1"]').trigger('click')
+    await vi.waitFor(() => expect(row().get('button[aria-label="Remove check-in for Guest 1"]').attributes('disabled')).toBeUndefined())
+    await row().get('button[aria-label="Remove check-in for Guest 1"]').trigger('click')
+    await vi.waitFor(() => expect(row().get('button[aria-label="Remove check-in for Guest 1"]').attributes('disabled')).toBeDefined())
   })
 
   it('paginates 25 at a time', async () => {

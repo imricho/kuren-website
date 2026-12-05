@@ -16,6 +16,7 @@ export const invitationId = {
   copyLinkFor: 'Salin tautan {name}',
   linkCopyFailed: 'Tautan tidak dapat disalin. Pilih lalu salin secara manual.',
   invitationActions: 'Tindakan untuk {name}',
+  eventHub: 'Pusat Acara',
   responses: 'Respons',
   deleteNamed: 'Hapus {name}',
   deleteInvitation: 'Hapus undangan',

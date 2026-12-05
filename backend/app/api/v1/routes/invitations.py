@@ -39,7 +39,7 @@ from app.schemas.invitation import (
     StoryEntryIn,
     StoryEntryOut,
 )
-from app.schemas.rsvp import RsvpResponseList
+from app.schemas.rsvp import CheckInAdjustment, CheckInResult, RsvpResponseList
 from app.services import (
     invitation_collection_service,
     invitation_content_service,
@@ -321,6 +321,13 @@ def list_rsvp_responses(
 ) -> Any:
     response.headers.update(_PRIVATE)
     return rsvp_service.list_responses(db, invitation, limit=limit, offset=offset)
+
+
+@item_router.patch("/{invitation_id}/rsvp-responses/{response_id}/check-in", response_model=CheckInResult)
+def adjust_check_in(response_id: str, payload: CheckInAdjustment, invitation: OwnedInvitation, db: DbSession, response: Response) -> CheckInResult:
+    count = rsvp_service.adjust_check_in(db, invitation, response_id, payload.delta)
+    response.headers.update(_PRIVATE)
+    return CheckInResult(checked_in_people=count)
 
 
 @item_router.get(

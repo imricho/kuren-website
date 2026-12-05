@@ -38,6 +38,7 @@ let seq = 0
 async function load() {
   const mine = ++seq
   state.value = 'loading'
+  page.value = null
   try {
     const result = await invitationsApi.rsvpResponses(id.value, { limit: RESPONSES_PAGE_SIZE, offset: offset.value })
     if (mine !== seq) return
@@ -75,10 +76,39 @@ const to = computed(() => Math.min(offset.value + RESPONSES_PAGE_SIZE, total.val
 const prevQuery = computed(() => ({ ...route.query, offset: offset.value - RESPONSES_PAGE_SIZE > 0 ? String(offset.value - RESPONSES_PAGE_SIZE) : undefined }))
 const nextQuery = computed(() => ({ ...route.query, offset: String(offset.value + RESPONSES_PAGE_SIZE) }))
 
+const checkInBusy = ref<string[]>([])
+const checkInNotice = ref('')
+async function adjustCheckIn(r: RsvpResponse, delta: 1 | -1) {
+  if (checkInBusy.value.includes(r.id) || !page.value) return
+  const previous = r.checkedInPeople ?? 0
+  if (previous + delta < 0 || previous + delta > 20) return
+  if (delta > 0 && (r.attendance !== 'attending' || previous >= r.partySize)) {
+    const ok = await confirm.ask({
+      title: locale.value === 'id' ? 'Konfirmasi jumlah check-in' : 'Confirm check-in count',
+      message: locale.value === 'id' ? 'Jumlah ini melebihi respons RSVP atau tamu menyatakan tidak hadir. Catat kedatangan ini?' : 'This exceeds the RSVP party size or the guest declined. Record this arrival?',
+      confirmLabel: locale.value === 'id' ? 'Catat check-in' : 'Record check-in', cancelLabel: t('cancel'), tone: 'danger',
+    })
+    if (!ok) return
+  }
+  const invitationId = id.value
+  const activePage = page.value
+  checkInBusy.value.push(r.id)
+  try {
+    const result = await invitationsApi.adjustCheckIn(invitationId, r.id, delta)
+    if (id.value !== invitationId || page.value !== activePage) return
+    r.checkedInPeople = result.checkedInPeople
+    if (activePage.summary.checkedInPeople != null) activePage.summary.checkedInPeople += result.checkedInPeople - previous
+    checkInNotice.value = locale.value === 'id' ? `${r.name}: ${result.checkedInPeople} orang check-in.` : `${r.name}: ${result.checkedInPeople} people checked in.`
+  } catch {
+    toast.error(locale.value === 'id' ? 'Check-in tidak dapat dipastikan. Memuat ulang data.' : 'Check-in could not be confirmed. Reloading the latest data.')
+    if (id.value === invitationId) await load()
+  } finally { checkInBusy.value = checkInBusy.value.filter(item => item !== r.id) }
+}
+
 async function remove(r: RsvpResponse) {
   const ok = await confirm.ask({
     title: t('deleteResponseTitle', { name: r.name }),
-    message: t('deleteResponseBody'),
+    message: t('deleteResponseBody') + ((r.checkedInPeople ?? 0) > 0 ? (locale.value === 'id' ? ' Catatan check-in untuk respons ini juga akan dihapus.' : ' Its check-in record will also be deleted.') : ''),
     confirmLabel: t('delete'),
     cancelLabel: t('cancel'),
     tone: 'danger',
@@ -99,8 +129,9 @@ const linkBtn = ['inline-flex min-h-11 items-center rounded-full border border-i
   <div class="mx-auto max-w-6xl space-y-6" data-testid="responses-page">
     <header class="flex flex-wrap items-end justify-between gap-4">
       <div class="min-w-0">
-        <RouterLink :to="{ name: 'invitations' }" class="text-sm text-rose-700 underline underline-offset-2">‹ {{ t('invitations') }}</RouterLink>
+        <RouterLink :to="{ name: 'invitation-overview', params: { id } }" class="text-sm text-rose-700 underline underline-offset-2">{{ locale === 'id' ? 'Kembali ke Pusat Acara' : 'Back to Event Hub' }}</RouterLink>
         <h1 class="mt-1 text-3xl font-semibold">{{ t('responses') }}</h1>
+        <p class="mt-2 text-sm text-ink-700">{{ locale === 'id' ? 'Gunakan + dan − untuk mencatat kedatangan pada setiap RSVP. Tamu tanpa RSVP belum dapat dicatat di sini.' : 'Use + and − to record arrivals for each RSVP. Walk-ins without an RSVP cannot be recorded here.' }}</p>
         <p v-if="name" class="truncate text-sm text-ink-700" data-testid="responses-invitation">{{ name }}</p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -117,13 +148,15 @@ const linkBtn = ['inline-flex min-h-11 items-center rounded-full border border-i
     </div>
     <p v-else-if="state === 'loading' && !page" role="status" class="text-sm text-ink-500">{{ t('loadingResponses') }}</p>
 
-    <template v-if="page && s">
+    <p class="sr-only" role="status" aria-live="polite">{{ checkInNotice }}</p>
+    <template v-if="state === 'ready' && page && s">
       <dl class="grid grid-cols-2 gap-3 sm:grid-cols-5" data-testid="responses-summary">
         <div v-for="item in [
           { key: 'responses', label: t('summaryResponses'), value: s.responses },
           { key: 'attending', label: t('summaryAttending'), value: s.attending },
           { key: 'notAttending', label: t('summaryNotAttending'), value: s.notAttending },
           { key: 'attendingPeople', label: t('summaryAttendingPeople'), value: s.attendingPeople },
+          { key: 'checkedInPeople', label: locale === 'id' ? 'Orang check-in' : 'People checked in', value: s.checkedInPeople ?? (locale === 'id' ? 'Tidak tersedia' : 'Unavailable') },
           { key: 'capacityLeft', label: t('summaryCapacityLeft'), value: capacityLeft === null ? t('noLimit') : capacityLeft },
         ]" :key="item.key" class="rounded-xl border border-line bg-surface p-3" :data-summary="item.key">
           <dt class="text-xs text-ink-500">{{ item.label }}</dt>
@@ -149,7 +182,7 @@ const linkBtn = ['inline-flex min-h-11 items-center rounded-full border border-i
                 <th scope="col" class="px-3 py-2">{{ t('colName') }}</th>
                 <th scope="col" class="px-3 py-2">{{ t('colAttendance') }}</th>
                 <th scope="col" class="px-3 py-2">{{ t('colPartySize') }}</th>
-                <th scope="col" class="px-3 py-2">{{ t('colContact') }}</th>
+                <th scope="col" class="px-3 py-2">{{ locale === 'id' ? 'Check-in' : 'Checked in' }}</th><th scope="col" class="px-3 py-2">{{ t('colContact') }}</th>
                 <th scope="col" class="px-3 py-2">{{ t('colSessions') }}</th>
                 <th scope="col" class="px-3 py-2">{{ t('colAnswers') }}</th>
                 <th scope="col" class="px-3 py-2">{{ t('colMessage') }}</th>
@@ -162,7 +195,7 @@ const linkBtn = ['inline-flex min-h-11 items-center rounded-full border border-i
                 <th scope="row" class="px-3 py-2 font-medium">{{ r.name }}<span v-if="r.possibleDuplicate" class="ml-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900" data-badge="duplicate">{{ t('badgePossibleDuplicate') }}</span><span v-if="r.updatedAt" class="ml-1 inline-block rounded-full bg-canvas px-2 py-0.5 text-xs font-medium text-ink-700" :title="when(r.updatedAt)" data-badge="updated">{{ t('badgeUpdated') }}</span><span v-if="r.guestLabel" class="block text-xs font-normal text-ink-500">{{ r.guestLabel }}</span></th>
                 <td class="px-3 py-2">{{ attendanceLabel(r) }}</td>
                 <td class="px-3 py-2">{{ r.partySize }}</td>
-                <td class="px-3 py-2 break-all">{{ contact(r) }}</td>
+                <td class="px-3 py-2"><div class="flex items-center gap-2"><button type="button" :disabled="checkInBusy.includes(r.id) || !(r.checkedInPeople ?? 0)" :aria-label="`${locale === 'id' ? 'Kurangi check-in' : 'Remove check-in for'} ${r.name}`" :class="['min-h-11 min-w-11 rounded-md border border-line disabled:opacity-40', FOCUS_RING]" @click="adjustCheckIn(r, -1)">−</button><span>{{ r.checkedInPeople ?? 0 }}</span><button type="button" :disabled="checkInBusy.includes(r.id) || (r.checkedInPeople ?? 0) >= 20" :aria-label="`${locale === 'id' ? 'Tambah check-in' : 'Add check-in for'} ${r.name}`" :class="['min-h-11 min-w-11 rounded-md border border-line disabled:opacity-40', FOCUS_RING]" @click="adjustCheckIn(r, 1)">+</button></div></td><td class="px-3 py-2 break-all">{{ contact(r) }}</td>
                 <td class="px-3 py-2">{{ r.sessionIds.map(sessionTitle).join(', ') }}</td>
                 <td class="px-3 py-2"><span v-for="a in answers(r)" :key="a" class="block">{{ a }}</span></td>
                 <td class="max-w-xs px-3 py-2 whitespace-pre-line">{{ r.message }}</td>
@@ -190,6 +223,7 @@ const linkBtn = ['inline-flex min-h-11 items-center rounded-full border border-i
               <template v-if="answers(r).length"><dt class="text-ink-500">{{ t('colAnswers') }}</dt><dd><span v-for="a in answers(r)" :key="a" class="block">{{ a }}</span></dd></template>
               <template v-if="r.message"><dt class="text-ink-500">{{ t('colMessage') }}</dt><dd class="whitespace-pre-line">{{ r.message }}</dd></template>
             </dl>
+            <div class="mt-3 flex items-center gap-3"><span>{{ locale === 'id' ? 'Check-in' : 'Checked in' }}: {{ r.checkedInPeople ?? 0 }}</span><button type="button" :disabled="checkInBusy.includes(r.id) || !(r.checkedInPeople ?? 0)" :aria-label="`${locale === 'id' ? 'Kurangi check-in' : 'Remove check-in for'} ${r.name}`" :class="['min-h-11 min-w-11 rounded-md border border-line disabled:opacity-40', FOCUS_RING]" @click="adjustCheckIn(r, -1)">−</button><button type="button" :disabled="checkInBusy.includes(r.id) || (r.checkedInPeople ?? 0) >= 20" :aria-label="`${locale === 'id' ? 'Tambah check-in' : 'Add check-in for'} ${r.name}`" :class="['min-h-11 min-w-11 rounded-md border border-line disabled:opacity-40', FOCUS_RING]" @click="adjustCheckIn(r, 1)">+</button></div>
             <button type="button" :class="['mt-2 min-h-11 rounded-md px-2 text-danger-600 hover:bg-danger-50', FOCUS_RING]" :aria-label="t('deleteResponseNamed', { name: r.name })" data-action="delete-response" @click="remove(r)">
               {{ t('delete') }}
             </button>

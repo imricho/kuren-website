@@ -142,6 +142,21 @@ describe('New invitation wizard', () => {
     expect(String(router.currentRoute.value.name)).toMatch(/^editor/)
   })
 
+  it('clears template filters when changing variants and keeps stale filters visible', async () => {
+    installFakeInvitationApi({ hasWedding: false })
+    const { wrapper, router } = await mountApp('/invitations/new?step=variant&category=celebration&variant=birthday&style=traditional&tq=royal')
+    await wrapper.get('[data-variant="graduation"]').setValue(true)
+    await flushPromises()
+    expect(router.currentRoute.value.query.style).toBeUndefined()
+    expect(router.currentRoute.value.query.tq).toBeUndefined()
+    await router.push('/invitations/new?step=template&category=corporate&variant=seminar&style=traditional')
+    await flushPromises()
+    expect(wrapper.find('[data-testid="template-tools"]').exists()).toBe(true)
+    await wrapper.get('[data-style="all"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('[data-template]').length).toBeGreaterThan(0)
+  })
+
   it('resumes from the URL after a reload, and never skips ahead past a missing choice', async () => {
     installFakeInvitationApi({ hasWedding: false })
     const { wrapper } = await mountApp('/invitations/new?step=name&category=celebration&variant=birthday&template=temuvibe-festive')

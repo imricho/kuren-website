@@ -117,10 +117,10 @@ function back() {
 
 function chooseCategory(id: CategoryId) {
   // Another category invalidates the variant (the template is kept if it fits the next variant).
-  void go({ category: id, variant: id === category.value ? q('variant') : undefined }, true)
+  void go({ category: id, variant: id === category.value ? q('variant') : undefined, ...(id === category.value ? {} : { tq: undefined, style: undefined }) }, true)
 }
 function chooseVariant(id: VariantId) {
-  void go({ variant: id }, true)
+  void go({ variant: id, ...(id === variant.value ? {} : { tq: undefined, style: undefined }) }, true)
 }
 function chooseTemplate(id: string) {
   void go({ template: id }, true)
@@ -241,14 +241,14 @@ const secondary = ['inline-flex min-h-11 items-center rounded-full border border
         {{ t('wizardTemplateIncompatible') }}
       </p>
       <p v-if="templates.length === 0" class="mt-3 text-sm text-ink-700" data-testid="no-templates">{{ t('wizardNoTemplates') }}</p>
-      <div v-if="templates.length > 4" class="mt-4 space-y-3" data-testid="template-tools">
+      <div v-if="templates.length > 4 || templateQuery || templateStyle !== 'all'" class="mt-4 space-y-3" data-testid="template-tools">
         <div class="max-w-md">
           <label for="wz-template-search" class="block text-sm font-medium text-ink-700">{{ t('wizardTemplateSearch') }}</label>
           <input id="wz-template-search" type="search" :value="templateQuery" autocomplete="off" :placeholder="t('wizardTemplateSearchPlaceholder')"
             :class="['mt-1 block min-h-11 w-full rounded-lg border border-line bg-surface px-3 text-sm', FOCUS_RING]"
             @input="go({ tq: ($event.target as HTMLInputElement).value || undefined }, true)" />
         </div>
-        <div v-if="styleOptions.length > 1" class="flex flex-wrap gap-2" role="group" :aria-label="t('wizardTemplateStyle')">
+        <div v-if="styleOptions.length > 1 || templateStyle !== 'all'" class="flex flex-wrap gap-2" role="group" :aria-label="t('wizardTemplateStyle')">
           <button v-for="opt in [{ id: 'all', name: t('wizardTemplateAllStyles'), count: templates.length }, ...styleOptions]" :key="opt.id" type="button"
             :class="['min-h-11 rounded-full border px-4 text-sm sm:min-h-9', FOCUS_RING, templateStyle === opt.id ? 'border-[var(--tv-plum)] bg-[var(--tv-plum)] text-white' : 'border-line bg-surface text-ink-700 hover:bg-rose-50']"
             :aria-pressed="templateStyle === opt.id" :data-style="opt.id" @click="go({ style: opt.id === 'all' ? undefined : opt.id }, true)">
@@ -310,7 +310,7 @@ const secondary = ['inline-flex min-h-11 items-center rounded-full border border
           <legend class="text-sm font-medium text-ink-900">{{ t('wizardCeremonyType') }}</legend>
           <label v-for="c in CEREMONY_TYPES" :key="c.type" class="flex min-h-11 cursor-pointer items-start gap-3 text-sm">
             <input type="radio" name="ceremony" class="mt-1 size-4 accent-[var(--tv-plum)]" :value="c.type" :checked="ceremonyType === c.type" :data-ceremony="c.type" @change="go({ ceremony: c.type }, true)" />
-            <span><span class="block font-medium">{{ c.title[locale] }}</span><span class="block text-xs text-ink-500">{{ c.hint[uiLocale] }}</span></span>
+            <span><span class="block font-medium">{{ c.title[uiLocale] }}</span><span class="block text-xs text-ink-500">{{ c.hint[uiLocale] }}</span></span>
           </label>
         </fieldset>
       </fieldset>

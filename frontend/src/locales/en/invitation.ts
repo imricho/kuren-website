@@ -14,6 +14,7 @@ export const invitationEn = {
   copyLinkFor: 'Copy the link to {name}',
   linkCopyFailed: 'Couldn’t copy the link. Select it and copy it yourself.',
   invitationActions: 'Actions for {name}',
+  eventHub: 'Event Hub',
   responses: 'Responses',
   deleteNamed: 'Delete {name}',
   deleteInvitation: 'Delete invitation',

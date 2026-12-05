@@ -227,8 +227,8 @@ export const invitationsApi = {
     return request<RsvpResponsePage>(`${inv(id)}/rsvp-responses${qs ? `?${qs}` : ''}`)
   },
   /** Same-origin download URL (session cookie authenticates; use as an `<a href download>`). */
-  setCheckIn: (id: string, responseId: string, checkedInPeople: number) =>
-    request<void>(`${inv(id)}/rsvp-responses/${encodeURIComponent(responseId)}/check-in`, { method: 'PUT', body: { checkedInPeople } }),
+  adjustCheckIn: (id: string, responseId: string, delta: 1 | -1) =>
+    request<{ checkedInPeople: number }>(`${inv(id)}/rsvp-responses/${encodeURIComponent(responseId)}/check-in`, { method: 'PATCH', body: { delta } }),
   rsvpResponsesCsvUrl: (id: string) => `${API_BASE}${inv(id)}/rsvp-responses.csv`,
   deleteRsvpResponse: (id: string, responseId: string) =>
     request<void>(`${inv(id)}/rsvp-responses/${encodeURIComponent(responseId)}`, { method: 'DELETE' }),

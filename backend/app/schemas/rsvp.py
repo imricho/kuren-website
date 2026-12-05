@@ -8,7 +8,7 @@ import uuid
 from datetime import datetime
 from typing import Annotated, Any, Literal
 
-from pydantic import BeforeValidator, EmailStr, Field, StrictBool, StringConstraints
+from pydantic import BeforeValidator, EmailStr, Field, StrictBool, StringConstraints, field_validator
 
 from app.schemas.invitation import (
     PUBLIC_ID_PATTERN,
@@ -86,8 +86,19 @@ class RsvpOwnReply(ResponseModel):
     updated_at: datetime | None = None
 
 
-class CheckInUpdate(RequestModel):
-    checked_in_people: int = Field(ge=0, le=20, strict=True)
+class CheckInAdjustment(RequestModel):
+    delta: int = Field(strict=True, ge=-1, le=1)
+
+    @field_validator("delta")
+    @classmethod
+    def must_be_increment_or_decrement(cls, value: int) -> int:
+        if value == 0:
+            raise ValueError("must be 1 or -1")
+        return value
+
+
+class CheckInResult(ResponseModel):
+    checked_in_people: int
 
 
 class RsvpResponseOut(ResponseModel):

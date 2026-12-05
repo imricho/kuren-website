@@ -28,9 +28,9 @@ const signingOut = ref(false)
  */
 const activeInvitationId = computed(() => {
   const id = typeof route.params.id === 'string' ? route.params.id : null
-  return id && id === wedding.invitationId ? id : null
+  return id && (id === wedding.invitationId || route.name === 'invitation-overview' || route.name === 'invitation-responses') ? id : null
 })
-const activeInvitationName = computed(() => wedding.title?.trim() || t('myInvitation'))
+const activeInvitationName = computed(() => (activeInvitationId.value === wedding.invitationId ? wedding.title?.trim() : '') || t('myInvitation'))
 const editorTo = computed(() => (activeInvitationId.value ? { name: 'editor', params: { id: activeInvitationId.value } } : null))
 
 // Collapsible sidebar (wide screens): collapsed by default in the editor, where the form and
@@ -88,6 +88,7 @@ const visibleSidebarItems = computed(() => {
     { path: '/invitations', label: 'invitations' as const, icon: 'M3 10 12 3l9 7M5 9v12h5v-7h4v7h5V9', divider: false },
     ...(base
       ? [
+          { path: `${base}/overview`, label: 'eventHub' as const, icon: 'M3 3h8v8H3Zm10 0h8v5h-8ZM13 10h8v11h-8ZM3 13h8v8H3Z', divider: false },
           { path: `${base}/edit`, label: 'myInvitation' as const, icon: 'm15 4 5 5M4 20l4-1L21 6l-5-5L3 14v6Z', divider: false },
           ...SHORTCUTS.map((item) => ({ path: `${base}/edit/${item.section}`, label: item.label, icon: item.icon, divider: false })),
           { path: `${base}/responses`, label: 'responses' as const, icon: 'M3 4h18v13H10l-5 4v-4H3ZM7 8h10M7 12h7', divider: true },

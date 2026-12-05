@@ -378,7 +378,7 @@ def list_responses(db: Session, invitation: Invitation, *, limit: int, offset: i
     }
 
 
-def set_check_in(db: Session, invitation: Invitation, response_id: str, count: int) -> None:
+def adjust_check_in(db: Session, invitation: Invitation, response_id: str, delta: int) -> int:
     try:
         parsed = uuid.UUID(response_id)
     except ValueError:
@@ -388,8 +388,14 @@ def set_check_in(db: Session, invitation: Invitation, response_id: str, count: i
     ).with_for_update())
     if row is None:
         raise NotFoundError("Reply not found.")
+    if delta not in (-1, 1):
+        raise ValidationFailedError("delta", "must be 1 or -1")
+    count = row.checked_in_people + delta
+    if not 0 <= count <= 20:
+        raise ValidationFailedError("delta", "checked-in count must be between 0 and 20")
     row.checked_in_people = count
     db.commit()
+    return count
 
 
 def delete_response(db: Session, invitation: Invitation, response_id: str) -> None:
@@ -431,7 +437,7 @@ def export_csv(db: Session, invitation: Invitation) -> str:
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow([csv_safe(h) for h in (
-        "Submitted at", "Updated at", "Possible duplicate", "Name", "Attendance", "Party size", "Email", "Phone",
+        "Submitted at", "Updated at", "Possible duplicate", "Name", "Attendance", "Party size", "Checked-in people", "Email", "Phone",
         "Sessions", "Guest label", "Message",
         *(label for _, label in answer_columns),
     )])
@@ -439,7 +445,7 @@ def export_csv(db: Session, invitation: Invitation) -> str:
         answers = row.answers or {}
         values: list[Any] = [
             row.created_at.isoformat(), row.updated_at.isoformat() if row.updated_at else None,
-            "yes" if row.id in duplicates else "no", row.name, row.attendance, row.party_size, row.email, row.phone,
+            "yes" if row.id in duplicates else "no", row.name, row.attendance, row.party_size, row.checked_in_people, row.email, row.phone,
             " ".join(row.session_ids or []), row.guest_label, row.message,
         ]
         for key, _ in answer_columns:

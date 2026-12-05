@@ -231,13 +231,13 @@ watch(
       :toolbar-target="isWide ? '#cms-editor-preview-tools' : undefined" />
     <nav v-if="isWide && activeSection" class="cms-preview-pagination" :aria-label="t('websiteSections')">
       <RouterLink v-if="activeSectionIndex > 0" :to="invitationSections[activeSectionIndex - 1]!.to"
-        :aria-label="t(invitationSections[activeSectionIndex - 1]!.label)">‹</RouterLink><span v-else
+        :aria-label="`${t('previousPage')}: ${t(invitationSections[activeSectionIndex - 1]!.label)}`">‹</RouterLink><span v-else
         class="cms-pagination-disabled" aria-hidden="true">‹</span>
       <span>{{ activeSectionIndex + 1 }} / {{ invitationSections.length }}</span><span
         class="cms-pagination-section">{{ activeSection ? t(activeSection.label) : t('sectionPublish') }}</span>
       <RouterLink v-if="activeSectionIndex < invitationSections.length - 1"
         :to="invitationSections[activeSectionIndex + 1]!.to"
-        :aria-label="t(invitationSections[activeSectionIndex + 1]!.label)">›</RouterLink><span v-else
+        :aria-label="`${t('nextPage')}: ${t(invitationSections[activeSectionIndex + 1]!.label)}`">›</RouterLink><span v-else
         class="cms-pagination-disabled" aria-hidden="true">›</span>
     </nav>
   </section>

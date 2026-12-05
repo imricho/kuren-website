@@ -5,6 +5,13 @@ default) that is created automatically, migrated with Alembic (so migrations
 are exercised too), and truncated between tests.
 """
 
+import os
+
+# Request metrics are written by a background thread to the main database: off in tests.
+os.environ["REQUEST_METRICS_ENABLED"] = "false"
+# A throwaway key for admin TOTP secrets (tests only; never used anywhere else).
+os.environ["MFA_ENCRYPTION_KEY"] = "8esmm_W6XoLqii1rzCRB2_YT4AWJIX8r01FDoPHwULw="
+
 from collections.abc import Iterator
 
 import pytest
@@ -110,8 +117,9 @@ def media_root(tmp_path, monkeypatch: pytest.MonkeyPatch):  # type: ignore[no-un
 @pytest.fixture(autouse=True)
 def _reset_public_rate_limit() -> Iterator[None]:
     from app.core.rate_limit import public_limiter, rsvp_limiter, rsvp_slug_limiter
+    from app.services.admin_mfa_service import mfa_failure_limiter
 
-    limiters = (public_limiter, rsvp_limiter, rsvp_slug_limiter)
+    limiters = (public_limiter, rsvp_limiter, rsvp_slug_limiter, mfa_failure_limiter)
     for limiter in limiters:
         limiter.reset()
     yield

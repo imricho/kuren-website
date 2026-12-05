@@ -4,7 +4,9 @@ import { RouterLink } from 'vue-router'
 import { THEMES, FAMILIES, COLLECTIONS } from '@/features/themes/core/registry'
 import { previewRoute } from '@/features/themes/picker/routes'
 import { BRAND_NAME } from '@/features/shell/brand'
+import { usePageviewBeacon } from '@/features/public/pageviewBeacon'
 
+usePageviewBeacon('gallery')
 const galleryPreview = (theme: typeof THEMES[number]) => ({ ...previewRoute(theme) as object, query: { from: 'gallery' } })
 const category = ref('all')
 const query = ref('')

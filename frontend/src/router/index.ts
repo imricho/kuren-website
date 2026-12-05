@@ -73,7 +73,11 @@ const invitation = invitationRoutes({
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'home', component: () => import('@/pages/LandingPage.vue') },
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('@/pages/LandingPage.vue'),
+    },
     { path: '/templates', name: 'public-templates', component: () => import('@/pages/TemplateGalleryPage.vue'), meta: { publicPage: true, titleKey: 'themes' } },
     {
       // Landing / gallery "use this template" → the wizard with the template preselected.

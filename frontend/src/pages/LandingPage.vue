@@ -4,8 +4,10 @@ import { RouterLink } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { getTheme, templateSlug } from '@/features/themes/core/registry'
 import LandingPreview from '@/features/landing/LandingPreview.vue'
+import { usePageviewBeacon } from '@/features/public/pageviewBeacon'
 import ornament from '@/features/themes/royal-maroon-v2/assets/botanical-corner.webp'
 const auth = useAuthStore()
+usePageviewBeacon('home')
 const menuOpen = ref(false)
 const gallery = ['royal-maroon-v2', 'ivory-processional', 'conventional', 'international', 'artistic', 'still-form', 'wildwood-gathering', 'ethnic'].map(id => getTheme(id)!)
 const previewPath = (theme: typeof gallery[number]) => `/themes/${theme.familyId}/${theme.collectionId}/${templateSlug(theme)}/preview?from=landing`

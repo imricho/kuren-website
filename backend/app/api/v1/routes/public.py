@@ -4,17 +4,20 @@ Only the published, allow-listed snapshot is ever returned; drafts and RSVP repl
 are unreachable. RSVP submissions have their own rate-limit bucket and body cap.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
+from urllib.parse import urlsplit
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi import APIRouter, Depends, Header, Request, Response, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import AppSettings, DbSession
 from app.core.errors import RateLimitedError
-from app.core.rate_limit import public_limiter, rsvp_limiter, rsvp_slug_limiter
+from app.core.rate_limit import pageview_limiter, pageview_slug_limiter, public_limiter, rsvp_limiter, rsvp_slug_limiter
 from app.schemas.invitation import PublicInvitationOut
 from app.schemas.rsvp import RsvpOwnReply, RsvpSubmission, RsvpSubmitted
-from app.services import invitation_publish_service, rsvp_service
+from app.services import invitation_publish_service, rsvp_service, traffic_service
 
 router = APIRouter(prefix="/public", tags=["public"])
 
@@ -140,3 +143,37 @@ def update_own_rsvp(slug: str, payload: RsvpSubmission, db: DbSession, token: Rs
     return JSONResponse(
         RsvpSubmitted.model_validate(body).model_dump(mode="json", by_alias=True), headers=_RSVP_HEADERS
     )
+
+
+class PageView(BaseModel):
+    """A page-view beacon. Only the surface, the invitation slug (path segment) and the
+    referrer's host name are accepted: never paths, query strings or guest names."""
+
+    model_config = ConfigDict(extra="ignore")
+
+    surface: Literal["home", "gallery", "template_preview", "invitation"]
+    slug: str | None = Field(default=None, max_length=100)
+    referrer_host: str | None = Field(default=None, max_length=253)
+
+
+@router.post("/pageviews", status_code=status.HTTP_204_NO_CONTENT)
+def page_view(payload: PageView, request: Request, db: DbSession, settings: AppSettings) -> Response:
+    """Count one page view (always 204: dropped views are indistinguishable to the client)."""
+    headers = {k.lower(): v for k, v in request.headers.items()}
+    if (
+        not traffic_service.is_bot(headers.get("user-agent"))
+        and not traffic_service.is_prefetch(headers)
+        and pageview_limiter.hit(_client_key(request), settings.pageview_rate_limit_per_minute)
+        and (
+            payload.surface != "invitation"
+            or pageview_slug_limiter.hit((payload.slug or "")[:100], settings.pageview_slug_rate_limit_per_minute)
+        )
+    ):
+        own_hosts = {urlsplit(o).hostname or "" for o in settings.cors_origins} | {request.url.hostname or ""}
+        own_hosts.discard("")
+        source = traffic_service.source_category(payload.referrer_host, own_hosts)
+        traffic_service.record_view(
+            db, surface=payload.surface, slug=payload.slug, source=source,
+            retention_days=settings.analytics_retention_days,
+        )
+    return Response(status_code=status.HTTP_204_NO_CONTENT, headers={"Cache-Control": "no-store"})

@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from app.core import security
 from app.core.errors import ConflictError, InvalidCredentialsError
 from app.models import User, UserSession
+from app.services import product_events
 
 # Avoid a DB write on every request; refresh "last seen" at most this often.
 _LAST_SEEN_RESOLUTION = timedelta(minutes=5)
@@ -40,6 +41,8 @@ def register_user(db: Session, *, email: str, password: str, full_name: str) -> 
     user = User(email=email, password_hash=security.hash_password(password), full_name=full_name)
     db.add(user)
     try:
+        db.flush()
+        product_events.record(db, "account_registered", user_id=user.id)
         db.commit()
     except IntegrityError:  # concurrent registration with the same email
         db.rollback()

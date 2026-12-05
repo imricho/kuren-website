@@ -1,5 +1,7 @@
 import logging
 import re
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -10,6 +12,7 @@ from app.core.cache_headers import OwnerNoStoreMiddleware
 from app.core.config import get_settings
 from app.core.errors import register_exception_handlers
 from app.core.limits import BodySizeLimitMiddleware
+from app.core.request_metrics import RequestMetricsMiddleware, start_flusher, stop_flusher
 
 
 def create_app() -> FastAPI:
@@ -17,7 +20,17 @@ def create_app() -> FastAPI:
     logging.basicConfig(level=logging.INFO)
 
     docs_enabled = not settings.is_production
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        if settings.request_metrics_enabled:
+            start_flusher()
+        yield
+        if settings.request_metrics_enabled:
+            stop_flusher()
+
     app = FastAPI(
+        lifespan=lifespan,
         title=settings.app_name,
         version="0.1.0",
         docs_url="/api/docs" if docs_enabled else None,
@@ -57,6 +70,9 @@ def create_app() -> FastAPI:
         prefix=settings.api_v1_prefix,
         public_paths=("/public/", "/invitation-types", "/health"),
     )
+    if settings.request_metrics_enabled:
+        # Outermost, so it also sees requests rejected by the other middleware.
+        app.add_middleware(RequestMetricsMiddleware, prefix=settings.api_v1_prefix)
     register_exception_handlers(app)
     app.include_router(api_router, prefix=settings.api_v1_prefix)
     app.include_router(media.router)

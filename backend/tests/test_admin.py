@@ -5,6 +5,7 @@ import uuid
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
+import pyotp
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text, update
@@ -14,18 +15,21 @@ from app.core.request_metrics import RequestMetricsRecorder, route_group
 from app.main import app
 from app.models import (
     AdminAuditEvent,
+    AdminMfa,
     InstrumentationMarker,
     Invitation,
+    InvitationRsvpResponse,
     PageViewCount,
     ProductEvent,
     User,
     UserSession,
 )
-from app.services import admin_access_service, admin_metrics_service, ops_service
+from app.services import admin_access_service, admin_metrics_service, admin_mfa_service, ops_service
 from tests.conftest import _register_and_login
 from tests.invitation_helpers import INV, PUBLIC_INV, create_invitation, make_publishable, publish
 
 ADMIN = "/api/v1/admin"
+HAS_CHECKIN = hasattr(InvitationRsvpResponse, "checked_in_people")
 GUEST = {"name": "Zelda Guestname", "attendance": "attending", "partySize": 3,
          "email": "zelda.guest@example.org", "phone": "+62811999888", "message": "Secret congratulations"}
 
@@ -35,8 +39,22 @@ ALL_GET_ENDPOINTS = [
 ]
 
 
-def _grant(db: Session, email: str, role: str) -> None:
+def _grant(db: Session, email: str, role: str, *, mfa: bool = True) -> None:
+    """Grant a role; by default also enrol TOTP and mark that account's sessions verified,
+    standing in for the sign-in check (the MFA flow itself is tested in test_admin_mfa.py)."""
     admin_access_service.grant(db, email=email, role=role, actor=None)
+    if mfa:
+        _mfa(db, email)
+
+
+def _mfa(db: Session, email: str) -> None:
+    """Enrol TOTP for `email` and mark its current sessions as having passed the check."""
+    user = db.scalar(select(User).where(User.email == email))
+    assert user is not None
+    db.merge(AdminMfa(user_id=user.id, secret_encrypted=admin_mfa_service._encrypt(pyotp.random_base32()),
+                      enabled_at=datetime.now(UTC)))
+    db.execute(update(UserSession).where(UserSession.user_id == user.id).values(mfa_verified_at=datetime.now(UTC)))
+    db.commit()
 
 
 def _mark(db: Session, started_at: datetime, *keys: str) -> None:
@@ -154,6 +172,10 @@ def test_grant_and_revoke_roles_are_audited(admin_client: TestClient, other_clie
     entry = response.json()
     assert entry["email"] == "couple-b@example.com" and [r["role"] for r in entry["roles"]] == ["support"]
     assert entry["roles"][0]["granted_by_email"] == "couple-a@example.com"
+    gated = other_client.get(f"{ADMIN}/users")
+    assert gated.status_code == 401 and gated.json()["error"]["code"] == "mfa_required"
+    assert gated.json()["error"]["details"] == {"enrolled": False}
+    _mfa(db, "couple-b@example.com")
     assert other_client.get(f"{ADMIN}/users").status_code == 200
 
     assert admin_client.post(f"{ADMIN}/access/grants", json={"email": "couple-b@example.com", "role": "support"}).status_code == 409
@@ -198,6 +220,8 @@ def test_cli_grant_provisions_first_admin(client: TestClient, db: Session, engin
     assert cli.main(["admin", "grant", "--email", "First-Admin@example.com", "--role", "super_admin"]) == 0
     assert cli.main(["admin", "grant", "--email", "missing@example.com", "--role", "support"]) == 1
     db.expire_all()
+    assert client.get(f"{ADMIN}/me").json()["error"]["code"] == "mfa_required"
+    _mfa(db, "first-admin@example.com")
     assert client.get(f"{ADMIN}/me").json()["roles"] == ["super_admin"]
     event = db.scalar(select(AdminAuditEvent).where(AdminAuditEvent.action == "role.granted"))
     assert event is not None and event.actor_label == "cli" and event.actor_user_id is None
@@ -235,7 +259,7 @@ def test_admin_apis_never_expose_guest_data(admin_client: TestClient, db: Sessio
         for secret in (GUEST["name"], GUEST["email"], GUEST["phone"], GUEST["message"], "Jl. Merdeka"):
             assert secret not in body, (path, secret)
     detail = admin_client.get(f"{ADMIN}/invitations/{inv['id']}").json()
-    assert detail["rsvp"] == {"responses": 1, "attending": 1, "declined": 0, "expected_people": 3, "checked_in_people": 0}
+    assert detail["rsvp"] == {"responses": 1, "attending": 1, "declined": 0, "expected_people": 3, "checked_in_people": 0 if HAS_CHECKIN else None}
     assert "venue_name" not in detail["sessions"][0] and "address" not in detail["sessions"][0]
 
 
@@ -333,14 +357,18 @@ def test_event_activity_definitions(admin_client: TestClient, db: Session) -> No
         guest.cookies.clear()
         assert guest.post(f"{PUBLIC_INV}/{inv['slug']}/rsvp", json={"name": "Declined Person", "attendance": "not_attending", "partySize": 0}).status_code == 201
     create_invitation(admin_client, "seminar")
-    db.execute(text("UPDATE invitation_rsvp_responses SET checked_in_people = 2 WHERE attendance = 'attending'"))
-    db.commit()
+    if HAS_CHECKIN:
+        db.execute(text("UPDATE invitation_rsvp_responses SET checked_in_people = 2 WHERE attendance = 'attending'"))
+        db.commit()
     body = admin_client.get(f"{ADMIN}/metrics/events").json()
     m = {x["key"]: x for x in body["metrics"]}
     assert m["rsvp_responses"]["value"] == 2 and m["rsvp_responses"]["unit"] == "responses"
     assert m["rsvp_attending_responses"]["value"] == 1 and m["rsvp_declined_responses"]["value"] == 1
     assert m["expected_people"]["value"] == 3 and m["expected_people"]["unit"] == "people"
-    assert m["checked_in_people"] == {"key": "checked_in_people", "kind": "snapshot", "unit": "people", "status": "ok", "value": 2}
+    if HAS_CHECKIN:
+        assert m["checked_in_people"] == {"key": "checked_in_people", "kind": "snapshot", "unit": "people", "status": "ok", "value": 2}
+    else:  # this branch has no RSVP check-in: reported as unsupported, never as 0
+        assert m["checked_in_people"]["status"] == "unavailable" and m["checked_in_people"]["reason"] == "not_supported"
     assert m["guest_nonresponse"]["status"] == "unavailable" and m["guest_nonresponse"]["reason"] == "not_supported"
     assert m["published_now"]["value"] == 1 and m["published_now"]["kind"] == "snapshot"
     assert {b["key"]: b["value"] for b in body["created_by_category"]} == {"wedding": 0, "celebration": 1, "gathering": 0, "corporate": 1}

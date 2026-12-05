@@ -169,3 +169,31 @@ class OpsRecord(Base):
     #: When the backup/restore test finished (reported by the script).
     recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+
+
+class AdminMfa(Base):
+    """An admin's TOTP enrolment. The secret is Fernet-encrypted (MFA_ENCRYPTION_KEY)."""
+
+    __tablename__ = "admin_mfa"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    #: The confirmed secret (NULL until enrolment is confirmed).
+    secret_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    #: A secret shown during set-up and not yet confirmed with a code.
+    pending_secret_encrypted: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    enabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    #: The last accepted 30-second step: a code is never accepted twice.
+    last_used_step: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class AdminRecoveryCode(Base):
+    """A one-time recovery code (argon2 hash only)."""
+
+    __tablename__ = "admin_recovery_codes"
+    __table_args__ = (Index("ix_admin_recovery_codes_user_id", "user_id"),)
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    code_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

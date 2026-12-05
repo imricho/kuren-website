@@ -9,14 +9,20 @@ from datetime import date
 from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Query, Response, status
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, model_validator
 
-from app.api.admin_deps import Admin, require_admin, require_permission
+from app.api.admin_deps import Admin, AdminSessionDep, require_admin, require_permission
 from app.api.deps import AppSettings, DbSession
 from app.core.admin_roles import ROLES
 from app.core.errors import NotFoundError
 from app.core.invitation_registry import CATEGORY_IDS, VARIANT_IDS
-from app.services import admin_access_service, admin_directory_service, admin_metrics_service, ops_service
+from app.services import (
+    admin_access_service,
+    admin_directory_service,
+    admin_metrics_service,
+    admin_mfa_service,
+    ops_service,
+)
 from app.services.admin_access_service import AdminContext
 
 router = APIRouter(prefix="/admin", tags=["admin"], dependencies=[Depends(require_admin)])
@@ -179,3 +185,64 @@ def revoke_role(user_id: str, role: str, admin: AccessManager, db: DbSession) ->
 @router.get("/access/audit")
 def audit_log(admin: AccessReader, db: DbSession, page: PageNo = 1, page_size: PageSize = 50) -> dict[str, Any]:
     return admin_access_service.list_audit(db, page=page, page_size=page_size)
+
+
+# --- Two-factor authentication -------------------------------------------------------------
+# Signed-in, fresh admin session required, but not a verified one (this is how it gets verified).
+
+mfa_router = APIRouter(prefix="/admin/mfa", tags=["admin"])
+
+
+class MfaCode(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Annotated[str, Field(min_length=6, max_length=12)]
+
+
+class MfaVerify(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    code: Annotated[str | None, Field(min_length=6, max_length=12)] = None
+    recovery_code: Annotated[str | None, Field(min_length=8, max_length=32)] = None
+
+    @model_validator(mode="after")
+    def _one_of(self) -> "MfaVerify":
+        if (self.code is None) == (self.recovery_code is None):
+            raise ValueError("Send either code or recovery_code.")
+        return self
+
+
+@mfa_router.get("/status")
+def mfa_status(session: AdminSessionDep, db: DbSession) -> dict[str, Any]:
+    user_id = session.context.user.id
+    return {
+        "enrolled": admin_mfa_service.is_enrolled(db, user_id),
+        "verified": session.mfa_verified,
+        "recovery_codes_remaining": admin_mfa_service.remaining_recovery_codes(db, user_id),
+    }
+
+
+@mfa_router.post("/enroll")
+def mfa_enroll(session: AdminSessionDep, db: DbSession, response: Response) -> dict[str, str]:
+    response.headers["Cache-Control"] = "no-store"
+    e = admin_mfa_service.start_enrollment(db, session.context.user)
+    return {"secret": e.secret, "otpauth_uri": e.otpauth_uri, "qr_svg": e.qr_svg}
+
+
+@mfa_router.post("/enroll/confirm")
+def mfa_enroll_confirm(body: MfaCode, session: AdminSessionDep, db: DbSession, response: Response) -> dict[str, list[str]]:
+    response.headers["Cache-Control"] = "no-store"
+    codes = admin_mfa_service.confirm_enrollment(db, session.context.user, body.code, session.token_hash)
+    return {"recovery_codes": codes}
+
+
+@mfa_router.post("/verify", status_code=status.HTTP_204_NO_CONTENT)
+def mfa_verify(body: MfaVerify, session: AdminSessionDep, db: DbSession) -> Response:
+    admin_mfa_service.verify(
+        db, session.context.user, session.token_hash, code=body.code, recovery_code=body.recovery_code
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@mfa_router.post("/recovery-codes")
+def mfa_recovery_codes(body: MfaCode, admin: Admin, db: DbSession, response: Response) -> dict[str, list[str]]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"recovery_codes": admin_mfa_service.regenerate_recovery_codes(db, admin.user, body.code)}

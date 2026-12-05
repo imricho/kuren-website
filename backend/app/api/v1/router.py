@@ -18,3 +18,4 @@ api_router.include_router(
 api_router.include_router(public.router)
 # Platform admin (role-checked on the server for every route; see app/api/admin_deps.py).
 api_router.include_router(admin.router)
+api_router.include_router(admin.mfa_router)

@@ -150,7 +150,7 @@ ago), observation window fixed at 30 days after each user's registration.
   metrics: Metric[]   // published_now(snapshot), rsvp_responses(period),
                       // rsvp_attending_responses(period), rsvp_declined_responses(period),
                       // expected_people(period: sum of party sizes of attending replies created in period),
-                      // checked_in_people(snapshot: all-time manual arrivals on current replies),
+                      // checked_in_people(snapshot: all-time manual arrivals on current replies; unavailable/not_supported without RSVP check-in),
                       // guest_nonresponse (unavailable: not_supported)
   created_by_category: Breakdown[], created_by_variant: Breakdown[],     // period
   drafts_by_age: Breakdown[],            // snapshot; key: lt_7d | d7_30 | d30_90 | gt_90d (age since created)
@@ -200,7 +200,7 @@ No guest names, contacts, messages or answers — aggregates only.
   owner: { id, email, full_name }, created_at, updated_at, published_at,
   has_unpublished_changes, revision, published_revision: number|null,
   sessions: { type, title, date, start_time, end_time }[],
-  rsvp: { responses, attending, declined, expected_people, checked_in_people },
+  rsvp: { responses, attending, declined, expected_people, checked_in_people: number | null /* null where RSVP check-in is not available */ },
   assets: { count, bytes } }
 ```
 
@@ -236,3 +236,27 @@ No guest names, contacts, messages or answers — aggregates only.
 slug?: string, referrer_host?: string }` → always `204` (dropped silently when it is a known
 bot/preview client, rate-limited, prefetch, or an unknown/unpublished slug). Send it once per
 page load after the page is visible; never send `?to=` or any guest name.
+
+## Two-factor authentication (TOTP) — required for every admin
+
+Every admin endpoint above additionally requires that **this session** passed a TOTP check.
+Otherwise it answers `401 mfa_required` with `details: { "enrolled": boolean }`. Order of checks:
+`not_authenticated` → `reauth_required` → `admin_required` → `mfa_required` → `permission_denied`.
+
+The MFA endpoints below need a signed-in, fresh admin session but **not** a verified one:
+
+- `GET /admin/mfa/status` → `{ enrolled: boolean, verified: boolean, recovery_codes_remaining: number }`
+- `POST /admin/mfa/enroll` → `{ secret: string /* base32, for manual entry */, otpauth_uri: string,
+  qr_svg: string /* complete <svg> markup */ }`. 409 `conflict` if already enrolled. Calling it
+  again before confirming replaces the pending secret.
+- `POST /admin/mfa/enroll/confirm` `{ code: "123456" }` → `{ recovery_codes: string[] /* 10, shown ONCE */ }`;
+  enrolls and marks this session verified. 422 `invalid_code`; 409 if nothing pending/already enrolled.
+- `POST /admin/mfa/verify` `{ code: "123456" }` **or** `{ recovery_code: "xxxx-xxxx-xxxx" }` → 204; marks
+  this session verified (a recovery code is consumed). 422 `invalid_code`; 409 `not_enrolled`;
+  429 `too_many_requests` after 5 failed attempts per account per 5 minutes.
+- `POST /admin/mfa/recovery-codes` `{ code: "123456" }` (verified session) → `{ recovery_codes: string[] }`;
+  replaces all previous recovery codes.
+
+Codes are 6 digits, 30-second steps, ±1 step tolerated, and a code cannot be used twice.
+Lost device: another person with server access runs
+`python -m app.cli admin reset-mfa --email …` (audited); the admin enrolls again on next sign-in.

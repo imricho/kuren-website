@@ -74,6 +74,16 @@ class Settings(BaseSettings):
     analytics_retention_days: int = Field(default=400, ge=31)
     # The API measures its own request counts/latency per route group (flushed every minute).
     request_metrics_enabled: bool = True
+    # Two-factor authentication (TOTP) for every admin. Turning it off is for local experiments only
+    # and is refused in production.
+    admin_mfa_required: bool = True
+    # Fernet key (urlsafe base64, 32 bytes) that encrypts admins' TOTP secrets at rest. Generate with
+    # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+    # Rotating it invalidates existing enrolments (admins re-enrol after `app.cli admin reset-mfa`).
+    mfa_encryption_key: str | None = None
+    # Shown in authenticator apps next to the account.
+    mfa_issuer: str = "Temuvibe Admin"
+
     # Optional: provisioned database size, so Operations can show used / capacity.
     database_capacity_bytes: int | None = Field(default=None, ge=1)
     # Optional operational links shown to operations admins: "label=https://...,label2=https://..."
@@ -92,11 +102,15 @@ class Settings(BaseSettings):
         # Production is served over HTTPS; a session cookie without Secure could leak over HTTP.
         if self.environment == "production" and not self.session_cookie_secure:
             raise ValueError("SESSION_COOKIE_SECURE must be true when ENVIRONMENT=production")
+        if self.environment == "production" and not self.admin_mfa_required:
+            raise ValueError("ADMIN_MFA_REQUIRED cannot be turned off when ENVIRONMENT=production")
+        if self.environment == "production" and not self.mfa_encryption_key:
+            raise ValueError("MFA_ENCRYPTION_KEY must be set when ENVIRONMENT=production")
         if self.environment == "production" and self.rate_limit_backend != "database":
             raise ValueError("RATE_LIMIT_BACKEND must be 'database' when ENVIRONMENT=production")
         return self
 
-    @field_validator("database_capacity_bytes", mode="before")
+    @field_validator("database_capacity_bytes", "mfa_encryption_key", mode="before")
     @classmethod
     def _empty_is_none(cls, value: object) -> object:
         return None if isinstance(value, str) and not value.strip() else value

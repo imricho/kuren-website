@@ -45,6 +45,13 @@ class FixedWindowRateLimiter:
             self._counts[key] = (window, count)
             return count <= limit
 
+    def count(self, key: str) -> int:
+        """Hits of `key` in the current window (without counting a new one)."""
+        window = int(time.monotonic() // self.window_seconds)
+        with self._lock:
+            seen_window, count = self._counts.get(key, (window, 0))
+            return count if seen_window == window else 0
+
     def reset(self) -> None:
         with self._lock:
             self._counts.clear()
@@ -69,7 +76,7 @@ class DatabaseRateLimiter:
         from app.models.rate_limit import RateLimitHit
 
         window = int(time.time() // self.window_seconds)
-        bucket = f"{self.name}:{hashlib.sha256(key.encode('utf-8')).hexdigest()[:64]}"[:80]
+        bucket = self._bucket(key)
         stmt = (
             insert(RateLimitHit)
             .values(bucket=bucket, window_start=window, count=1)
@@ -81,9 +88,25 @@ class DatabaseRateLimiter:
         with self._session() as db:
             count = int(db.scalar(stmt) or 0)
             if random.random() < 0.01:  # occasional pruning keeps the table small
-                db.execute(delete(RateLimitHit).where(RateLimitHit.window_start < window - 5))
+                db.execute(delete(RateLimitHit).where(
+                    RateLimitHit.bucket.startswith(f"{self.name}:"), RateLimitHit.window_start < window - 5
+                ))
             db.commit()
         return count <= limit
+
+    def _bucket(self, key: str) -> str:
+        return f"{self.name}:{hashlib.sha256(key.encode('utf-8')).hexdigest()[:64]}"[:80]
+
+    def count(self, key: str) -> int:
+        from sqlalchemy import select
+
+        from app.models.rate_limit import RateLimitHit
+
+        window = int(time.time() // self.window_seconds)
+        with self._session() as db:
+            return int(db.scalar(
+                select(RateLimitHit.count).where(RateLimitHit.bucket == self._bucket(key), RateLimitHit.window_start == window)
+            ) or 0)
 
     def reset(self) -> None:
         from app.models.rate_limit import RateLimitHit
@@ -96,9 +119,9 @@ class DatabaseRateLimiter:
 class RateLimiter:
     """Delegates to the store selected by RATE_LIMIT_BACKEND (read on each call)."""
 
-    def __init__(self, name: str) -> None:
-        self.memory = FixedWindowRateLimiter()
-        self.database = DatabaseRateLimiter(name)
+    def __init__(self, name: str, window_seconds: int = 60) -> None:
+        self.memory = FixedWindowRateLimiter(window_seconds)
+        self.database = DatabaseRateLimiter(name, window_seconds)
 
     def _store(self) -> FixedWindowRateLimiter | DatabaseRateLimiter:
         from app.core.config import get_settings
@@ -107,6 +130,9 @@ class RateLimiter:
 
     def hit(self, key: str, limit: int) -> bool:
         return self._store().hit(key, limit)
+
+    def count(self, key: str) -> int:
+        return self._store().count(key)
 
     def reset(self) -> None:
         self.memory.reset()

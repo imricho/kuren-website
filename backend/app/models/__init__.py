@@ -2,6 +2,8 @@
 
 from app.models.admin import (
     AdminAuditEvent,
+    AdminMfa,
+    AdminRecoveryCode,
     AdminRoleGrant,
     InstrumentationMarker,
     OpsRecord,
@@ -24,6 +26,8 @@ from app.models.user_session import UserSession
 
 __all__ = [
     "AdminAuditEvent",
+    "AdminMfa",
+    "AdminRecoveryCode",
     "AdminRoleGrant",
     "InstrumentationMarker",
     "OpsRecord",

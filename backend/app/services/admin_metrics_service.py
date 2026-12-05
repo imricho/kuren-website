@@ -401,7 +401,14 @@ def events(db: Session, period: Period) -> dict[str, Any]:
             func.coalesce(func.sum(r.party_size).filter(r.attendance == "attending"), 0),
         ).where(in_period)
     ).one()
-    checked_in = int(db.scalar(select(func.coalesce(func.sum(r.checked_in_people), 0))) or 0)
+    # RSVP check-in exists only where the check-in feature is present (migration rsvp_checkin).
+    checked_in_col = getattr(r, "checked_in_people", None)
+    checked_in = (
+        metric("checked_in_people", "snapshot", "people",
+               int(db.scalar(select(func.coalesce(func.sum(checked_in_col), 0))) or 0))
+        if checked_in_col is not None
+        else unavailable("checked_in_people", "snapshot", "people", "not_supported")
+    )
 
     now = func.now()
     age = case(
@@ -425,7 +432,7 @@ def events(db: Session, period: Period) -> dict[str, Any]:
             metric("rsvp_attending_responses", "period", "responses", int(attending[0])),
             metric("rsvp_declined_responses", "period", "responses", int(attending[1])),
             metric("expected_people", "period", "people", int(attending[2])),
-            metric("checked_in_people", "snapshot", "people", checked_in),
+            checked_in,
             unavailable("guest_nonresponse", "snapshot", "people", "not_supported"),
         ],
         "created_by_category": created_by(db, period, Invitation.category, registry.CATEGORY_IDS),

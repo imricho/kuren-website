@@ -3,11 +3,13 @@
   python -m app.cli admin grant   --email you@example.com --role super_admin
   python -m app.cli admin revoke  --email you@example.com --role support
   python -m app.cli admin list
+  python -m app.cli admin reset-mfa --email you@example.com
   python -m app.cli ops record    --kind backup --status success [--at 2026-12-05T02:00:00Z] [--note "..."]
 
 `admin grant` is how the FIRST super admin is provisioned: the person registers a normal
 account first; nothing is granted automatically and no credentials are created here. Every
-grant/revoke is written to the admin audit trail with actor "cli".
+grant/revoke/MFA reset is written to the admin audit trail with actor "cli".
+`admin reset-mfa` removes a lost authenticator; that admin enrolls again at next sign-in.
 `ops record` is meant to be called by backup and restore-test scripts after they finish.
 """
 
@@ -21,7 +23,7 @@ from app.core.admin_roles import ROLES
 from app.core.errors import AppError
 from app.db.session import SessionLocal
 from app.models import User
-from app.services import admin_access_service, ops_service
+from app.services import admin_access_service, admin_mfa_service, ops_service
 
 
 def _admin(args: argparse.Namespace) -> int:
@@ -39,6 +41,10 @@ def _admin(args: argparse.Namespace) -> int:
         if user is None:
             print("No such account.", file=sys.stderr)
             return 1
+        if args.action == "reset-mfa":
+            admin_mfa_service.reset(db, user, actor=None)
+            print(f"Removed two-factor set-up for {user.email}; they enroll again at next admin sign-in.")
+            return 0
         admin_access_service.revoke(db, user_id=user.id, role=args.role, actor=None)
         print(f"Revoked {args.role} from {user.email}.")
         return 0
@@ -59,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     admin = sub.add_parser("admin", help="Manage platform-admin roles")
-    admin.add_argument("action", choices=("grant", "revoke", "list"))
+    admin.add_argument("action", choices=("grant", "revoke", "list", "reset-mfa"))
     admin.add_argument("--email")
     admin.add_argument("--role", choices=ROLES)
 
@@ -71,8 +77,10 @@ def main(argv: list[str] | None = None) -> int:
     ops.add_argument("--note", help="Short note, no personal data (max 200 characters)")
 
     args = parser.parse_args(argv)
-    if args.command == "admin" and args.action != "list" and (not args.email or not args.role):
+    if args.command == "admin" and args.action in ("grant", "revoke") and (not args.email or not args.role):
         parser.error("--email and --role are required for grant/revoke")
+    if args.command == "admin" and args.action == "reset-mfa" and not args.email:
+        parser.error("--email is required for reset-mfa")
     try:
         return _admin(args) if args.command == "admin" else _ops(args)
     except AppError as exc:

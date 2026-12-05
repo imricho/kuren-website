@@ -18,8 +18,6 @@ import { invitationEn } from '@/locales/en/invitation'
 import { invitationId } from '@/locales/id/invitation'
 import { templatesEn } from '@/locales/en/templates'
 import { templatesId } from '@/locales/id/templates'
-import { adminEn } from '@/locales/en/admin'
-import { adminId } from '@/locales/id/admin'
 
 export type AppLocale = 'en' | 'id'
 
@@ -61,7 +59,6 @@ const messages = {
     ...publishEn,
     ...invitationEn,
     ...templatesEn,
-    ...adminEn,
   },
   id: {
     language: 'Bahasa', english: 'English', bahasa: 'Bahasa Indonesia', mainNav: 'Navigasi utama', dashboard: 'Dasbor', themes: 'Tema', account: 'Akun', signOut: 'Keluar',
@@ -98,7 +95,6 @@ const messages = {
     ...publishId,
     ...invitationId,
     ...templatesId,
-    ...adminId,
   },
 } as const
 

@@ -29,4 +29,7 @@ class UserSession(Base):
         DateTime(timezone=True), server_default=func.now(), nullable=False
     )
 
+    #: When this session passed the admin TOTP check (NULL = not verified). Admin APIs need it.
+    mfa_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
     user: Mapped["User"] = relationship(back_populates="sessions")  # noqa: F821

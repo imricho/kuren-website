@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, date, datetime
 from typing import Any
 
-from sqlalchemy import Select, exists, func, or_, select
+from sqlalchemy import Select, exists, func, literal, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import NotFoundError
@@ -164,7 +164,7 @@ def get_invitation(db: Session, invitation_id: uuid.UUID) -> dict[str, Any]:
             func.count().filter(r.attendance == "attending"),
             func.count().filter(r.attendance == "not_attending"),
             func.coalesce(func.sum(r.party_size).filter(r.attendance == "attending"), 0),
-            func.coalesce(func.sum(r.checked_in_people), 0),
+            func.coalesce(func.sum(r.checked_in_people), 0) if hasattr(r, "checked_in_people") else literal(None),
         ).where(r.invitation_id == inv.id)
     ).one()
     assets = db.execute(
@@ -191,7 +191,7 @@ def get_invitation(db: Session, invitation_id: uuid.UUID) -> dict[str, Any]:
         ],
         "rsvp": {
             "responses": int(rsvp[0]), "attending": int(rsvp[1]), "declined": int(rsvp[2]),
-            "expected_people": int(rsvp[3]), "checked_in_people": int(rsvp[4]),
+            "expected_people": int(rsvp[3]), "checked_in_people": None if rsvp[4] is None else int(rsvp[4]),
         },
         "assets": {"count": int(assets[0]), "bytes": int(assets[1])},
     }

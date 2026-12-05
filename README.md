@@ -155,6 +155,7 @@ docker compose up --build
 | Service | URL |
 |---|---|
 | Frontend (dashboard) | http://localhost:5173 |
+| Platform admin (`admin-frontend/`, see [docs/admin](docs/admin/README.md)) | http://localhost:5174 |
 | Backend API | http://localhost:8000/api/v1 |
 | API docs (Swagger, non-production only) | http://localhost:8000/api/docs |
 | PostgreSQL | `127.0.0.1:5432` (credentials from `.env`) |

@@ -10,8 +10,11 @@ import { collectionRoute, previewRoute } from '@/features/themes/picker/routes'
 import { universalDemo } from '@/features/wedding/universalDemo'
 import { useAuthStore } from '@/stores/auth'
 import { useAppLocale } from '@/composables/useAppLocale'
+import { usePageviewBeacon } from '@/features/public/pageviewBeacon'
 
 const props = defineProps<{ familyId?: string; collectionId?: string; templateSlug?: string }>()
+// Public sample preview: one page view per visit (no template id or query string is sent).
+usePageviewBeacon('template_preview')
 const { t, locale } = useAppLocale()
 const route = useRoute()
 const router = useRouter()

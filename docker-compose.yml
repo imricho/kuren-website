@@ -38,6 +38,14 @@ services:
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-false}
       RATE_LIMIT_BACKEND: ${RATE_LIMIT_BACKEND:-memory}
+      # Platform admin (docs/admin/README.md)
+      ADMIN_SESSION_MAX_AGE_HOURS: ${ADMIN_SESSION_MAX_AGE_HOURS:-12}
+      REQUEST_METRICS_ENABLED: ${REQUEST_METRICS_ENABLED:-true}
+      ANALYTICS_RETENTION_DAYS: ${ANALYTICS_RETENTION_DAYS:-400}
+      PAGEVIEW_RATE_LIMIT_PER_MINUTE: ${PAGEVIEW_RATE_LIMIT_PER_MINUTE:-60}
+      PAGEVIEW_SLUG_RATE_LIMIT_PER_MINUTE: ${PAGEVIEW_SLUG_RATE_LIMIT_PER_MINUTE:-600}
+      DATABASE_CAPACITY_BYTES: ${DATABASE_CAPACITY_BYTES:-}
+      ADMIN_OPS_LINKS: ${ADMIN_OPS_LINKS:-}
       MEDIA_ROOT: /app/media
       # Proxies whose X-Forwarded-For is trusted (never "*"). The Vite dev proxy does not send
       # X-Forwarded-For, so locally every request is keyed by the frontend container's address.

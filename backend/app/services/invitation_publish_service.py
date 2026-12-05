@@ -28,7 +28,7 @@ from app.core.themes import is_selectable_theme
 from app.models import Invitation, InvitationAsset, InvitationPublication, InvitationRsvpResponse
 from app.models.invitation import SLUG_MAX_LENGTH, SLUG_REGEX
 from app.schemas.invitation import CONTENT_VERSION, MEDIA_SRC
-from app.services import invitation_content_service, invitation_service, media_service
+from app.services import invitation_content_service, invitation_service, media_service, product_events
 
 Variant = registry.VariantConfig
 
@@ -701,6 +701,15 @@ def publish(db: Session, invitation: Invitation) -> Invitation:
         invitation.status = "published"
         invitation.published_at = now
         invitation_service.touch(invitation, content=False)
+        first = not db.scalar(
+            select(func.count()).select_from(InvitationPublication).where(
+                InvitationPublication.invitation_id == invitation.id, InvitationPublication.id != publication.id
+            )
+        )
+        product_events.record(
+            db, "invitation_published", first=first, user_id=invitation.owner_id, invitation_id=invitation.id,
+            category=invitation.category, variant=invitation.variant, theme_id=invitation.theme_id,
+        )
         db.commit()
     except BaseException:
         db.rollback()

@@ -23,8 +23,11 @@ import { normalizeDraft, toPreviewContent } from '@/features/wedding/draft'
 import { formatDate } from '@/features/wedding/format'
 import { templatesEn } from '@/locales/en/templates'
 import { templatesId } from '@/locales/id/templates'
+import { usePageviewBeacon } from '@/features/public/pageviewBeacon'
 
 const props = defineProps<{ slug: string }>()
+// One page view per visit; only the route slug is sent — never `?to=`/`#to=` or any query.
+usePageviewBeacon('invitation', () => props.slug)
 const route = useRoute()
 const { t, locale: uiLocale } = useAppLocale()
 

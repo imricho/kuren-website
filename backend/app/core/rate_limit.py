@@ -122,3 +122,6 @@ public_limiter = RateLimiter("public")
 rsvp_limiter = RateLimiter("rsvp")
 #: ... and one per invitation slug (all clients together).
 rsvp_slug_limiter = RateLimiter("rsvp_slug")
+#: POST /public/pageviews (page-view beacon): extra hits are silently not counted.
+pageview_limiter = RateLimiter("pageview")
+pageview_slug_limiter = RateLimiter("pageview_slug")

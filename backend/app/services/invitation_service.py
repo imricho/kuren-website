@@ -11,7 +11,7 @@ from app.core import invitation_registry as registry
 from app.core.errors import EditConflictError, LimitReachedError, NotFoundError, TemplateIncompatibleError
 from app.models import Invitation, InvitationAsset, InvitationSession, User
 from app.schemas.invitation import InvitationUpdate
-from app.services import media_service
+from app.services import media_service, product_events
 
 logger = logging.getLogger(__name__)
 
@@ -175,6 +175,15 @@ def create_invitation(
     _seed(invitation, config)
     db.add(invitation)
     db.flush()
+    product_events.record(
+        db, "invitation_created", user_id=owner.id, invitation_id=invitation.id,
+        category=category, variant=variant,
+    )
+    if theme_id is not None:
+        product_events.record(
+            db, "template_selected", user_id=owner.id, invitation_id=invitation.id,
+            category=category, variant=variant, theme_id=theme_id,
+        )
     if seed_sessions:
         seeds = (
             sessions if sessions is not None
@@ -194,6 +203,11 @@ def update_invitation(db: Session, invitation: Invitation, changes: InvitationUp
     provided = changes.model_fields_set
     if "theme_id" in provided:
         check_template(changes.theme_id, invitation.category, invitation.variant)
+        if changes.theme_id is not None and changes.theme_id != invitation.theme_id:
+            product_events.record(
+                db, "template_selected", user_id=invitation.owner_id, invitation_id=invitation.id,
+                category=invitation.category, variant=invitation.variant, theme_id=changes.theme_id,
+            )
         invitation.theme_id = changes.theme_id
     if "title" in provided:
         invitation.title = changes.title

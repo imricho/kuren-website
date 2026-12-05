@@ -1,9 +1,11 @@
 import { createRouter, createWebHistory, type RouteLocationNormalized } from 'vue-router'
 
+import type { AdminPermission } from '@/api/admin'
 import type { AppMessageKey } from '@/composables/useAppLocale'
 import { canonicalCollection, canonicalFamily, canonicalTemplate } from '@/features/themes/picker/guards'
 import { useAuthStore } from '@/stores/auth'
 
+import { adminGuard, adminRoutes, isAdminHost } from './adminRoutes'
 import { invitationRoutes } from './invitationRoutes'
 import { safeRedirect } from './redirect'
 import { isSameView } from './views'
@@ -22,6 +24,10 @@ declare module 'vue-router' {
     publicPage?: boolean
     /** Which Holy Recite the shared editor page edits. */
     recite?: 1 | 2
+    /** Platform admin page: needs an admin role (GET /admin/me), see router/adminRoutes. */
+    admin?: boolean
+    /** Admin permissions, any of which lets the caller use the page (server enforces). */
+    adminAnyOf?: readonly AdminPermission[]
   }
 }
 
@@ -70,10 +76,32 @@ const invitation = invitationRoutes({
   },
 })
 
+const admin = adminRoutes({
+  layout: () => import('@/layouts/AdminLayout.vue'),
+  overview: () => import('@/pages/admin/AdminOverviewPage.vue'),
+  traffic: () => import('@/pages/admin/AdminTrafficPage.vue'),
+  growth: () => import('@/pages/admin/AdminGrowthPage.vue'),
+  events: () => import('@/pages/admin/AdminEventsPage.vue'),
+  directory: () => import('@/pages/admin/AdminDirectoryPage.vue'),
+  user: () => import('@/pages/admin/AdminUserDetailPage.vue'),
+  invitation: () => import('@/pages/admin/AdminInvitationDetailPage.vue'),
+  templates: () => import('@/pages/admin/AdminTemplatesPage.vue'),
+  operations: () => import('@/pages/admin/AdminOperationsPage.vue'),
+  planned: () => import('@/pages/admin/AdminPlannedPage.vue'),
+  access: () => import('@/pages/admin/AdminAccessPage.vue'),
+  issue: () => import('@/pages/admin/AdminAccessIssuePage.vue'),
+})
+
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', name: 'home', component: () => import('@/pages/LandingPage.vue') },
+    {
+      path: '/',
+      name: 'home',
+      component: () => import('@/pages/LandingPage.vue'),
+      // admin.temuvibe.com (future): the bare host opens the admin workspace.
+      beforeEnter: () => (isAdminHost() ? { name: 'admin-overview' } : undefined),
+    },
     { path: '/templates', name: 'public-templates', component: () => import('@/pages/TemplateGalleryPage.vue'), meta: { publicPage: true, titleKey: 'themes' } },
     {
       // Landing / gallery "use this template" → the wizard with the template preselected.
@@ -153,6 +181,7 @@ const router = createRouter({
       beforeEnter: canonicalTemplate,
     },
     ...invitation.standalone,
+    ...admin,
     {
       // Published invitation for guests: no sign-in, served from the published snapshot only.
       path: '/i/:slug',
@@ -192,6 +221,7 @@ router.beforeEach(async (to) => {
     const destination = safeRedirect(to.query.redirect)
     return router.resolve(destination).meta.guestOnly ? { name: 'dashboard' } : destination
   }
+  if (to.meta.admin) return adminGuard(to)
 })
 
 // Document titles and focus on route change: see composables/useRouteA11y (used in App.vue).

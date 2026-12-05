@@ -5,6 +5,11 @@ default) that is created automatically, migrated with Alembic (so migrations
 are exercised too), and truncated between tests.
 """
 
+import os
+
+# Request metrics are written by a background thread to the main database: off in tests.
+os.environ["REQUEST_METRICS_ENABLED"] = "false"
+
 from collections.abc import Iterator
 
 import pytest

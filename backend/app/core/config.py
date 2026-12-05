@@ -63,6 +63,23 @@ class Settings(BaseSettings):
     # Public RSVP submissions: body cap (the rest of the API keeps max_request_body_bytes).
     max_rsvp_body_bytes: int = Field(default=16 * 1024, ge=1024)
 
+    # --- Platform admin (see docs/admin/README.md) ---------------------------------------
+    # Admin APIs only accept sessions signed in within this many hours (re-login after that).
+    admin_session_max_age_hours: int = Field(default=12, ge=1, le=24 * 7)
+    # Page-view beacon: accepted per client address per minute (extra hits are dropped).
+    pageview_rate_limit_per_minute: int = Field(default=60, ge=1)
+    # ... and per invitation slug (all clients together), so one page's views cannot be inflated at will.
+    pageview_slug_rate_limit_per_minute: int = Field(default=600, ge=1)
+    # Aggregated page-view and request-metric buckets older than this are deleted.
+    analytics_retention_days: int = Field(default=400, ge=31)
+    # The API measures its own request counts/latency per route group (flushed every minute).
+    request_metrics_enabled: bool = True
+    # Optional: provisioned database size, so Operations can show used / capacity.
+    database_capacity_bytes: int | None = Field(default=None, ge=1)
+    # Optional operational links shown to operations admins: "label=https://...,label2=https://..."
+    # Only list access-controlled tools (e.g. your log viewer behind SSO).
+    admin_ops_links: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     @field_validator("forwarded_allow_ips")
     @classmethod
     def _no_wildcard_proxy(cls, value: str) -> str:
@@ -78,6 +95,18 @@ class Settings(BaseSettings):
         if self.environment == "production" and self.rate_limit_backend != "database":
             raise ValueError("RATE_LIMIT_BACKEND must be 'database' when ENVIRONMENT=production")
         return self
+
+    @field_validator("database_capacity_bytes", mode="before")
+    @classmethod
+    def _empty_is_none(cls, value: object) -> object:
+        return None if isinstance(value, str) and not value.strip() else value
+
+    @field_validator("admin_ops_links", mode="before")
+    @classmethod
+    def _split_links(cls, value: object) -> object:
+        if isinstance(value, str):
+            return [part.strip() for part in value.split(",") if part.strip()]
+        return value
 
     @field_validator("cors_origins", mode="before")
     @classmethod
